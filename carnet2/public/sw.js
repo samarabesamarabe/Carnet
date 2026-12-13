@@ -1,6 +1,6 @@
 // Carnet : notifications et ouverture hors connexion.
-const CACHE = "carnet-v4";
-const SHELL = ["/", "/app.css?v=4", "/js/core.js?v=4", "/js/today.js?v=4", "/js/agenda.js?v=4", "/js/tasks.js?v=4", "/js/projects.js?v=4", "/js/messages.js?v=4", "/js/memories.js?v=4", "/js/habits.js?v=4", "/js/vault.js?v=4", "/js/settings.js?v=4"];
+const CACHE = "carnet-v5";
+const SHELL = ["/", "/app.css?v=4", "/js/core.js?v=5", "/js/today.js?v=5", "/js/agenda.js?v=5", "/js/tasks.js?v=5", "/js/projects.js?v=5", "/js/messages.js?v=5", "/js/memories.js?v=5", "/js/habits.js?v=5", "/js/vault.js?v=5", "/js/settings.js?v=5"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {})); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

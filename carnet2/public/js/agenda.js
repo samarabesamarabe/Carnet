@@ -86,7 +86,7 @@ function list(cv, events, reload) {
   const days = Object.keys(byDay).sort();
   cv.innerHTML = days.length ? `<div class="agenda-list">${days.map((d) => `<div class="d ${d === today() ? "today" : ""}"><div class="dl">${esc(parse(d).toLocaleDateString("fr-FR", { weekday: "short" }))}<b>${parse(d).getDate()}</b>${esc(parse(d).toLocaleDateString("fr-FR", { month: "short" }))}</div>
     <div>${byDay[d].sort((a, b) => (b.allDay - a.allDay) || (a.start < b.start ? -1 : 1)).map((e) => evLine(e)).join("")}</div></div>`).join("")}</div>`
-    : `<div class="empty">Rien dans les 30 prochains jours. Ajoute un événement ou relie ton calendrier iCloud.</div>`;
+    : `<div class="empty">Rien dans les 30 prochains jours. Ajoute un événement ou relie un calendrier (iCloud, Gmail, école…).</div>`;
   cv.onclick = (e) => { const ev = e.target.closest("[data-ev]"); if (ev) openEvent(events, ev.dataset.ev, reload); };
 }
 function evLine(e) {
@@ -126,11 +126,11 @@ function side(el, cals, reload) {
   const mine = cals.filter((c) => c.role === "owner"), shared = cals.filter((c) => c.role !== "owner");
   const byOwner = {}; for (const c of shared) (byOwner[c.owner?.id] = byOwner[c.owner?.id] || { u: c.owner, list: [] }).list.push(c);
   const item = (c) => `<div class="calitem" style="--c:${esc(c.color)}"><input type="checkbox" ${hid.has(c.id) ? "" : "checked"} data-vis="${c.id}" aria-label="Afficher ${esc(c.name)}">
-    <span title="${esc(c.name)}">${esc(c.name)}${c.kind === "ics" ? ' <span class="xs mu">iCloud</span>' : ""}${c.members.length ? ` <span class="xs mu">· partagé</span>` : ""}${c.role === "busy" ? ` <span class="xs mu">· disponibilités</span>` : ""}</span>
+    <span title="${esc(c.name)}">${esc(c.name)}${c.kind === "ics" ? ' <span class="xs mu">relié</span>' : ""}${c.members.length ? ` <span class="xs mu">· partagé</span>` : ""}${c.role === "busy" ? ` <span class="xs mu">· disponibilités</span>` : ""}</span>
     ${c.syncError ? `<span title="${esc(c.syncError)}" style="color:var(--bad)">⚠</span>` : ""}<button class="ib" style="width:30px;height:30px" data-cal="${c.id}" aria-label="Réglages de ${esc(c.name)}">${icon("more")}</button></div>`;
   el.innerHTML = `<div class="card"><h3>Mes agendas</h3>${mine.map(item).join("")}
     ${Object.values(byOwner).map((g) => `<h3 style="margin-top:14px">${av(g.u, 22)} Agenda de ${esc(g.u?.first || "")}</h3>${g.list.map(item).join("")}`).join("")}
-    <div class="stack" style="margin-top:12px;gap:8px"><button class="btn sm" id="sa">${icon("share")}Partager mon agenda</button><button class="btn gh sm" id="ac">${icon("plus")}Nouvel agenda</button><button class="btn gh sm" id="ai">Relier mon calendrier iCloud</button></div></div>`;
+    <div class="stack" style="margin-top:12px;gap:8px"><button class="btn sm" id="sa">${icon("share")}Partager mon agenda</button><button class="btn gh sm" id="ac">${icon("plus")}Nouvel agenda</button><button class="btn gh sm" id="ai">${icon("link")}Relier un calendrier</button></div></div>`;
   el.onchange = safe(async (e) => {
     const v = e.target.closest("[data-vis]"); if (!v) return;
     const h = hidden(); v.checked ? h.delete(Number(v.dataset.vis)) : h.add(Number(v.dataset.vis));
@@ -145,7 +145,7 @@ async function shareAll(mine, reload) {
   const fr = (await C.loadFriends(true)).friends;
   const level = (uid) => { const rs = mine.map((c) => c.members.find((m) => m.id === uid)?.role).filter(Boolean); return rs.length ? (rs.includes("busy") && !rs.includes("view") && !rs.includes("edit") ? "busy" : "view") : null; };
   const m = modal(`${mh("Partager mon agenda")}
-    <p class="mu" style="margin:0 0 12px">Tes amis verront ton agenda dans le leur, et il se mettra à jour tout seul, y compris ton calendrier iCloud relié. Tu choisis ce qu’ils voient :</p>
+    <p class="mu" style="margin:0 0 12px">Tes amis verront ton agenda dans le leur, et il se mettra à jour tout seul, y compris tes calendriers reliés (iCloud, Gmail, école…). Tu choisis ce qu’ils voient :</p>
     <ul class="sm" style="margin:0 0 14px;padding-left:18px"><li><b>Tout voir</b> : titres, lieux et notes de tes événements.</li><li><b>Disponibilités seulement</b> : des créneaux « Occupé », sans aucun détail.</li></ul>
     ${fr.length ? `<div class="stack">${fr.map((u) => { const lv = level(u.id); return `<div class="row" style="gap:10px">${av(u)}<span style="flex:1">${esc(u.name)}${lv ? `<br><span class="xs mu">${lv === "busy" ? "voit tes disponibilités" : "voit ton agenda"}</span>` : ""}</span>
       <select class="f" style="width:auto;height:34px" data-lv="${u.id}"><option value="view" ${lv === "view" ? "selected" : ""}>Tout voir</option><option value="busy" ${lv === "busy" ? "selected" : ""}>Disponibilités seulement</option></select>
@@ -163,19 +163,53 @@ function colorPicker(name, cur) {
   return `<div class="row">${COLORS.map((c) => `<label style="cursor:pointer"><input type="radio" name="${name}" value="${c}" ${cur === c ? "checked" : ""} hidden><span class="dot" style="width:26px;height:26px;background:${c};outline:${cur === c ? "2px solid var(--ink)" : "0"};outline-offset:2px"></span></label>`).join("")}</div>`;
 }
 function bindColors(m, name) { $$(`input[name=${name}]`, m).forEach((r) => (r.onchange = () => $$(`input[name=${name}]+span`, m).forEach((s) => (s.style.outline = s.previousElementSibling.checked ? "2px solid var(--ink)" : "0")))); }
-const ICLOUD_HELP = `<details class="card" style="padding:12px 14px;box-shadow:none"><summary><b>Où trouver le lien de mon calendrier iCloud ?</b></summary>
-  <ol class="sm" style="margin:10px 0 0;padding-left:20px;line-height:1.7">
-  <li><b>Sur iPhone</b> : app Calendrier → <b>Calendriers</b> (en bas) → touche le <b>ⓘ</b> à côté du calendrier → active <b>Calendrier public</b> → <b>Partager le lien</b> → <b>Copier</b>.</li>
-  <li><b>Sur Mac</b> : app Calendrier → clic droit sur le calendrier → <b>Partager le calendrier…</b> → coche <b>Calendrier public</b> → copie l’adresse <code>webcal://…</code>.</li>
-  <li><b>Sur icloud.com</b> : Calendrier → icône de partage à côté du calendrier → <b>Calendrier public</b> → copier le lien.</li></ol>
-  <p class="xs mu" style="margin:8px 0 0">Le lien est secret : seul quelqu’un qui le connaît peut voir ce calendrier. Carnet le relit automatiquement toutes les heures (et quand tu ouvres l’agenda) : tes changements dans iCloud apparaissent ici sans rien ressaisir. Répète l’opération pour chaque calendrier iCloud (Perso, Travail…).</p></details>`;
+// Sources de calendriers qu'on peut relier par un lien d'abonnement (.ics / iCal) : chacune avec son aide.
+const SOURCES = [
+  { id: "icloud", label: "iCloud (Apple)", name: "iCloud", ph: "webcal://p…-caldav.icloud.com/published/2/…", help: `
+    <li><b>Sur iPhone</b> : app Calendrier → <b>Calendriers</b> (en bas) → <b>ⓘ</b> à côté du calendrier → active <b>Calendrier public</b> → <b>Partager le lien</b> → <b>Copier</b>.</li>
+    <li><b>Sur Mac</b> : app Calendrier → clic droit sur le calendrier → <b>Partager le calendrier…</b> → coche <b>Calendrier public</b> → copie l’adresse <code>webcal://…</code>.</li>
+    <li><b>Sur icloud.com</b> : Calendrier → icône de partage à côté du calendrier → <b>Calendrier public</b> → copier le lien.</li>` },
+  { id: "google", label: "Gmail (Google Agenda)", name: "Gmail", ph: "https://calendar.google.com/calendar/ical/…/basic.ics", help: `
+    <li>Sur ordinateur, ouvre <b>calendar.google.com</b>.</li>
+    <li>À gauche, passe la souris sur le calendrier → <b>⋮</b> → <b>Paramètres et partage</b>.</li>
+    <li>Tout en bas : <b>Adresse secrète au format iCal</b> → copie le lien (il finit par <code>basic.ics</code>).</li>` },
+  { id: "outlook", label: "Outlook / Hotmail / adresse pro", name: "Outlook", ph: "https://outlook.live.com/owa/calendar/…/calendar.ics", help: `
+    <li>Ouvre <b>outlook.live.com</b> (ou <b>outlook.office.com</b> pour une adresse d’école ou de travail).</li>
+    <li><b>Paramètres</b> (roue dentée) → <b>Calendrier</b> → <b>Calendriers partagés</b>.</li>
+    <li><b>Publier un calendrier</b> : choisis le calendrier et <b>Peut afficher tous les détails</b> → <b>Publier</b> → copie le lien <b>ICS</b>.</li>` },
+  { id: "catho", label: "Catho de Lille (Hyperplanning)", name: "Catho de Lille", ph: "https://…/hp/Telechargements/ical/Edt_….ics?…", help: `
+    <li>Connecte-toi à <b>Hyperplanning</b> et ouvre ton emploi du temps.</li>
+    <li>Cherche le bouton <b>Exporter</b>, <b>S’abonner</b> ou l’icône <b>iCal</b> (au-dessus ou à côté de la grille).</li>
+    <li>Choisis l’abonnement (pas le téléchargement d’un fichier) et copie le <b>lien</b>.</li>` },
+  { id: "edhec", label: "EDHEC", name: "EDHEC", ph: "https://…", help: `
+    <li>Ouvre ton emploi du temps EDHEC (pour EDHEC Online : <b>Online Campus → Schedule &amp; Grades</b>, puis <b>My Schedule</b>).</li>
+    <li>Cherche <b>Synchroniser</b>, <b>Export</b>, <b>Subscribe</b> ou <b>iCal</b> : c’est le lien qui sert à l’ajouter à Outlook ou Google.</li>
+    <li>Copie ce <b>lien</b> (pas un fichier téléchargé).</li>` },
+  { id: "autre", label: "Autre lien", name: "", ph: "https://… ou webcal://…", help: `
+    <li>Tout service qui propose un <b>lien d’abonnement iCal / ICS</b> marche : école, club, appli de sport, Airbnb…</li>
+    <li>Copie le lien qui commence par <code>https://</code> ou <code>webcal://</code>.</li>` },
+];
+function sourceHelp(src) {
+  return `<div class="card" style="padding:12px 14px;box-shadow:none"><b class="sm">Où trouver le lien ?</b>
+  <ol class="sm" style="margin:8px 0 0;padding-left:20px;line-height:1.7">${src.help}</ol>
+  <p class="xs mu" style="margin:8px 0 0">Il faut un <b>lien</b>, pas un fichier <code>.ics</code> téléchargé (un fichier ne se mettrait jamais à jour). Garde-le pour toi : il donne accès au calendrier. Carnet le relit tout seul (toutes les 15 minutes environ quand tu ouvres l’agenda, et chaque heure sinon).</p></div>`;
+}
 function newCalendar(ics, reload) {
-  const m = modal(`${mh(ics ? "Relier un calendrier iCloud" : "Nouvel agenda")}<form class="stack" id="cf">
-    <label class="fl">Nom<input class="f" name="name" required maxlength="60" value="${ics ? "iCloud" : ""}" placeholder="${ics ? "" : "Coloc, Sport, Famille…"}" autofocus></label>
-    ${ics ? `<label class="fl">Lien du calendrier<input class="f" name="icsUrl" required placeholder="webcal://p…-caldav.icloud.com/published/2/…"></label>${ICLOUD_HELP}` : `<p class="mu sm" style="margin:0">Tu pourras ensuite le partager avec des amis (agenda de colocation, de couple, d’asso…).</p>`}
+  let src = SOURCES[0];
+  const m = modal(`${mh(ics ? "Relier un calendrier" : "Nouvel agenda")}<form class="stack" id="cf">
+    ${ics ? `<div class="fl">D’où vient ce calendrier ?<div class="row" id="srcs" style="flex-wrap:wrap;gap:6px">${SOURCES.map((s, i) => `<button type="button" class="btn ${i ? "gh" : ""} sm" data-src="${s.id}">${esc(s.label)}</button>`).join("")}</div></div>` : ""}
+    <label class="fl">Nom<input class="f" name="name" required maxlength="60" value="${ics ? esc(src.name) : ""}" placeholder="${ics ? "Mon calendrier" : "Coloc, Sport, Famille…"}" autofocus></label>
+    ${ics ? `<label class="fl">Lien du calendrier<input class="f" name="icsUrl" required placeholder="${esc(src.ph)}"></label><div id="hlp">${sourceHelp(src)}</div>` : `<p class="mu sm" style="margin:0">Tu pourras ensuite le partager avec des amis (agenda de colocation, de couple, d’asso…).</p>`}
     <div class="fl">Couleur${colorPicker("color", ics ? COLORS[1] : COLORS[2])}</div>
     <div class="mf"><button type="button" class="btn gh" data-close>Annuler</button><button class="btn">${ics ? "Relier" : "Créer"}</button></div></form>`);
   bindColors(m, "color");
+  if (ics) $$("[data-src]", m).forEach((b, i) => (b.onclick = () => {
+    const f = $("#cf", m), prev = src; src = SOURCES[i];
+    $$("[data-src]", m).forEach((x) => x.classList.toggle("gh", x !== b));
+    if (!f.name.value || f.name.value === prev.name) f.name.value = src.name;
+    f.icsUrl.placeholder = src.ph; $("#hlp", m).innerHTML = sourceHelp(src);
+    const radios = $$("input[name=color]", m); const r = radios[(i + 1) % radios.length]; if (r) { r.checked = true; r.onchange(); }
+  }));
   $("#cf", m).onsubmit = safe(async (e) => {
     e.preventDefault(); const f = e.target; const b = $("button:last-child", f); b.disabled = true; b.textContent = ics ? "Lecture du calendrier…" : "Création…";
     try { const r = await api("/calendars", { method: "POST", body: { name: f.name.value, color: f.color.value, icsUrl: ics ? f.icsUrl.value : undefined } }); m.close(); toast(r.warning || (ics ? "Calendrier relié ✓" : "Agenda créé")); reload(); }
@@ -189,7 +223,7 @@ function calSettings(c, reload) {
       ${c.kind === "ics" ? `<label class="fl">Lien du calendrier<input class="f" name="icsUrl" value="${esc(c.icsUrl || "")}"></label>` : ""}
       <div class="fl">Couleur${colorPicker("color", c.color)}</div><button class="btn" style="justify-self:start">Enregistrer</button></form>` : `<p class="mu" style="margin:0">Agenda de ${esc(c.owner?.name || "")} · ${c.role === "view" ? "lecture seule" : "tu peux le modifier"}.</p>`}
     ${c.kind === "ics" ? `<div class="row"><span class="sm ${c.syncError ? "" : "mu"}" style="flex:1;${c.syncError ? "color:var(--bad)" : ""}">${c.syncError ? "⚠ " + esc(c.syncError) : c.lastSync ? "Synchronisé " + new Date(c.lastSync).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "Jamais synchronisé"}</span><button class="btn gh sm" id="sy">${icon("sync")}Synchroniser</button></div>
-      <p class="xs mu" style="margin:0">Les événements iCloud se modifient dans l’app Calendrier : Carnet les affiche et les met à jour tout seul.</p>` : ""}
+      <p class="xs mu" style="margin:0">Ce calendrier est relié par un lien : modifie ses événements là où il se trouve (iCloud, Gmail, école…), Carnet se met à jour tout seul.</p>` : ""}
     ${owner ? `<div><div class="row" style="margin-bottom:6px"><b style="flex:1">Partagé avec</b><button class="btn gh sm" id="sh">${icon("share")}Partager</button></div>
       ${c.members.length ? c.members.map((u) => `<div class="row" style="padding:4px 0">${av(u, 26)}<span style="flex:1">${esc(u.name)}</span><span class="chip">${{ view: "voit les détails", busy: "disponibilités", edit: "peut modifier" }[u.role] || ""}</span></div>`).join("") : `<p class="mu sm" style="margin:0">Personne pour l’instant.</p>`}</div>` : ""}
     <div class="mf"><button class="btn danger left" id="dl">${icon("trash")}${owner ? "Supprimer l’agenda" : "Ne plus suivre"}</button><button class="btn gh" data-close>Fermer</button></div></div>`);
@@ -209,7 +243,7 @@ function openEvent(events, key, reload) {
     <div class="row"><span class="dot" style="background:${esc(e.color)}"></span><span>${esc(e.calName)}</span></div>
     <p style="margin:0;text-transform:capitalize">${esc(fmtDay(evDay(e)))}${e.allDay ? "" : ` · ${esc(fmtTime(e.start))} – ${esc(fmtTime(e.end))}`}</p>
     ${e.location ? `<p style="margin:0">📍 ${esc(e.location)}</p>` : ""}${e.notes ? `<p class="mu" style="margin:0;white-space:pre-wrap">${esc(e.notes)}</p>` : ""}
-    <p class="xs mu" style="margin:0">${e.busy ? "Ton ami partage seulement ses disponibilités : tu vois qu’il est pris, sans les détails." : e.role === "owner" && e.ics ? "Événement de ton calendrier iCloud : modifie-le dans l’app Calendrier, Carnet se mettra à jour." : e.role !== "owner" ? "Agenda partagé par un ami, en lecture seule." : "Agenda en lecture seule."}</p>
+    <p class="xs mu" style="margin:0">${e.busy ? "Ton ami partage seulement ses disponibilités : tu vois qu’il est pris, sans les détails." : e.role === "owner" && e.ics ? "Événement d’un calendrier relié : modifie-le là où il se trouve (iCloud, Gmail, école…), Carnet se mettra à jour." : e.role !== "owner" ? "Agenda partagé par un ami, en lecture seule." : "Agenda en lecture seule."}</p>
     <div class="mf"><button class="btn gh" data-close>Fermer</button></div></div>`);
 }
 async function editEvent(e, { day, time } = {}, reload) {

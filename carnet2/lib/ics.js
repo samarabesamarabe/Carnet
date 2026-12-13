@@ -5,7 +5,7 @@ import { sql } from "./db";
 export function normalizeIcsUrl(u) {
   let s = String(u || "").trim();
   if (/^webcals?:\/\//i.test(s)) s = s.replace(/^webcals?:\/\//i, "https://");
-  if (!/^https:\/\/[^\s]+$/i.test(s)) return null;
+  if (!/^https?:\/\/[^\s]+$/i.test(s)) return null; // certaines écoles donnent encore des liens http
   try {
     const x = new URL(s);
     const host = x.hostname;
@@ -17,6 +17,14 @@ export function normalizeIcsUrl(u) {
   }
 }
 
+function parisTime(y, mo, d, h, mi, s) {
+  const guess = Date.UTC(y, mo - 1, d, h, mi, s);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(new Date(guess)).map((p) => [p.type, +p.value]));
+  const offset = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - guess;
+  return new Date(guess - offset);
+}
+
 export async function syncCalendar(cal, { force = false } = {}) {
   if (cal.kind !== "ics" || !cal.ics_url) return;
   if (!force && cal.last_sync && Date.now() - new Date(cal.last_sync).getTime() < 15 * 60 * 1000) return;
@@ -24,7 +32,8 @@ export async function syncCalendar(cal, { force = false } = {}) {
     const url = process.env.ICS_TEST_REWRITE ? cal.ics_url.replace(/^https:/, "http:") : cal.ics_url;
     const r = await fetch(url, { cache: "no-store", headers: { "User-Agent": "Carnet/1.0", Accept: "text/calendar" }, redirect: "follow" });
     if (!r.ok) throw new Error(`le lien répond ${r.status}`);
-    const text = await r.text();
+    const text = (await r.text()).replace(/^\uFEFF/, "");
+    if (!/BEGIN:VCALENDAR/i.test(text.slice(0, 2000))) throw new Error("ce lien ne renvoie pas un calendrier (vérifie que c’est bien le lien d’abonnement iCal, et qu’il marche sans être connecté)");
     if (text.length > 6_000_000) throw new Error("calendrier trop volumineux");
     const comp = new ICAL.Component(ICAL.parse(text));
     for (const tz of comp.getAllSubcomponents("vtimezone")) {
@@ -43,13 +52,16 @@ export async function syncCalendar(cal, { force = false } = {}) {
       }
     }
     const push = (title, s, e, allDay, location, notes, uid) => {
-      if (rows.length > 3000) return;
+      if (rows.length > 6000) return;
       if (e <= from || s >= to) return;
       rows.push({ calendar_id: cal.id, title: String(title || "(sans titre)").slice(0, 300), start_at: s, end_at: e, all_day: allDay,
         location: location ? String(location).slice(0, 300) : null, notes: notes ? String(notes).slice(0, 4000) : null, ext_uid: String(uid || "").slice(0, 300), remind_min: allDay ? null : 30 });
     };
     const toDate = (t) => {
       if (t.isDate) return new Date(Date.UTC(t.year, t.month - 1, t.day));
+      // Heure sans fuseau connu (fréquent dans les emplois du temps d'école) : on la lit en heure de Paris.
+      const tzid = t.zone && t.zone.tzid;
+      if (!tzid || tzid === "floating") return parisTime(t.year, t.month, t.day, t.hour, t.minute, t.second);
       return t.toJSDate();
     };
     for (const v of vevents) {
